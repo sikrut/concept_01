@@ -47,3 +47,30 @@ python3 build_run.py work <id> <slug> "<label>" out
 Needs `numpy scipy rasterio pyproj shapely pillow`. The lidar tiles come from
 `prd-tnm.s3.amazonaws.com` (USGS project `CO_Central_Western_2016`, the newest USGS survey
 over Breckenridge); other resorts need their own 3DEP project name in `build_run.py`.
+
+## Whole-resort trail map (`build_area.py`, `site/`)
+
+`site/index.html` is a clickable trail map of every downhill run at the resort, drawn on lidar
+relief. Clicking a run opens the same OpenSkiMap-vs-lidar comparison. To rebuild its data:
+
+1. List run and lift lines from Overture Maps (OSM data) inside the resort's box:
+
+   ```bash
+   python3 fetch_overture.py work/ov_breck.json
+   ```
+
+2. Fetch each run's OpenSkiMap record by OSM way, writing to `work/osk/all/way_<id>.geojson`:
+
+   ```bash
+   curl -s -o work/osk/all/way_<id>.geojson "https://api.openskimap.org/features/openstreetmap/way%2F<id>.geojson"
+   ```
+
+3. Build the map image, the run index and the per-run chart data next to `site/index.html`:
+
+   ```bash
+   python3 build_area.py work site
+   ```
+
+Runs west of `WEST_LIMIT` (Copper Mountain) are left out. Runs that OpenSkiMap does not link to
+the ski area are kept and flagged. Area runs (polygons) have no OpenSkiMap profile, so the site
+shows the lidar slope distribution over the area instead.
