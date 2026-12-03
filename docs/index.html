@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breckenridge trail map, rebuilt</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: the resort's trail-map board crossed with a survey report: plain, exact, numbers first.
+   IDEA: a trail map you can interrogate: click a run and its survey sheet opens beside it.
+   PICTURE: snow-white lidar relief of all of Breckenridge with every run and lift drawn on it, pan and zoom.
+   COLOUR and TYPE: spruce-slate chrome, snow relief, trail-rating colours (green, blue, black, red, orange); Barlow Semi Condensed + Inter.
+   LAYOUT: title bar with finding and controls; map and run sheet side by side (stacked on narrow screens); all-runs table below. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1419);--ink:light-dark(#16202a,#e8edf2);--mut:light-dark(#5b6672,#9aa5b1);--rule:light-dark(#e3e7eb,#26303a);--grid:light-dark(#eceff2,#222b34);--lid:light-dark(#1b64be,#519ced);--til:light-dark(#8a939c,#7d8791);--card:light-dark(#f6f8f9,#151c23);--field:#132029;--fink:#eef3f6;--fmut:#a8b6c2}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Semi Condensed",Inter,sans-serif;font-weight:700;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(28px,3.4vw,44px)}h2{font-size:clamp(24px,2.6vw,32px)}
+p{margin:0 0 12px;max-width:72ch}
+.top{background:var(--field);color:var(--fink);padding:22px max(3vw,14px) 16px}
+.top .lede{color:var(--fmut);margin-top:10px;font-size:16px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:14px}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid #2a3a46;border-radius:8px;overflow:hidden}
+.seg button{font:inherit;font-size:14px;min-height:40px;padding:0 12px;border:0;background:none;color:var(--fmut);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--fink);color:var(--field)}
+.light .seg{border-color:var(--rule)}.light .seg button{color:var(--mut)}.light .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid #9fc6f5;outline-offset:2px}
+.search{position:relative}
+.search input{font:inherit;font-size:16px;height:40px;width:min(280px,80vw);padding:0 12px;border-radius:8px;border:1px solid #2a3a46;background:#0c161d;color:var(--fink)}
+.sugg{position:absolute;z-index:20;top:44px;left:0;right:0;background:#fff;color:#16202a;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.25);max-height:300px;overflow:auto;display:none}
+.sugg button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;font:inherit;font-size:14px;padding:9px 12px;border:0;background:none;cursor:pointer;color:inherit}
+.sugg button:hover,.sugg button.on{background:#eef3f7}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--fmut)}
+.legend i{display:inline-block;width:20px;height:8px;border-radius:3px;margin-right:6px;vertical-align:0;box-shadow:0 0 0 1px rgba(255,255,255,.35)}
+.main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);height:max(520px,calc(100svh - var(--hh,0px)));border-bottom:1px solid var(--rule)}
+.mapwrap{position:relative;background:#dfe6ee;overflow:hidden;touch-action:none;cursor:grab}
+.mapwrap.drag{cursor:grabbing}
+#svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
+.zoom button{width:40px;height:40px;border-radius:8px;border:0;background:rgba(19,32,41,.88);color:#fff;font-size:20px;cursor:pointer}
+.hint{position:absolute;left:10px;bottom:10px;background:rgba(19,32,41,.85);color:#fff;font-size:12px;padding:4px 9px;border-radius:6px;pointer-events:none}
+.mtip{position:absolute;pointer-events:none;background:#fff;color:#16202a;border-radius:7px;padding:6px 9px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.25);white-space:nowrap;display:none;z-index:5}
+.sheet{overflow:auto;padding:20px clamp(14px,2vw,26px) 30px;background:var(--bg)}
+.empty{color:var(--mut);padding:30px 0}
+.empty h2{color:var(--ink);margin-bottom:10px}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);border-radius:10px;overflow:hidden;margin:14px 0}
+.fig1{background:var(--bg);padding:10px 12px}
+.fig1 b{display:block;font:700 28px/1 "Barlow Semi Condensed",sans-serif;white-space:nowrap}
+.fig1 span{color:var(--mut);font-size:13px;display:block;margin-top:4px;line-height:1.3}
+.sbs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}
+.pan{background:#fff;color:#16202a;border:1px solid var(--rule);border-radius:10px;padding:12px 12px 10px}
+.pan h3{font-size:20px}
+.pan .sub{font-size:12px;color:#5b6672;margin:3px 0 4px}
+.fig{position:relative;min-height:220px}.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.tip{position:absolute;pointer-events:none;background:#fff;color:#16202a;border:1px solid #dfe3e7;border-radius:8px;padding:7px 9px;font-size:12.5px;line-height:1.4;white-space:nowrap;display:none;box-shadow:0 2px 8px rgba(0,0,0,.12);font-variant-numeric:tabular-nums;z-index:2}
+.mix{display:flex;height:12px;border-radius:4px;overflow:hidden;gap:2px;margin-top:8px}
+.mix span{display:block;height:100%}
+.stat{font-size:13px;margin:6px 0 0;font-variant-numeric:tabular-nums}
+.stat i{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 4px 0 0;vertical-align:-1px}
+.stat b{white-space:nowrap}
+.key{display:flex;gap:16px;font-size:13px;color:var(--mut);flex-wrap:wrap;margin-top:6px}
+.key i{display:inline-block;width:18px;height:0;border-top:2px solid;margin-right:6px;vertical-align:4px}
+.note{font-size:13px;color:var(--mut)}
+.flag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:var(--card);border:1px solid var(--rule);color:var(--mut);margin-left:6px;vertical-align:3px;white-space:nowrap}
+.band{padding:clamp(24px,3vw,48px) max(3vw,14px)}
+.wrap{max-width:1240px;margin:0 auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:12.5px;color:var(--mut);font-weight:600;border-bottom:1px solid var(--rule);padding:8px 10px 8px 0;white-space:nowrap}
+th button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+td{border-bottom:1px solid var(--rule);padding:8px 10px 8px 0}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tbody tr{cursor:pointer}tbody tr:hover td{background:var(--card)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.scroll{overflow-x:auto}
+.filter{font:inherit;font-size:16px;height:40px;width:min(320px,100%);padding:0 12px;border-radius:8px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);margin:10px 0}
+ul.notes li{margin-bottom:6px;max-width:80ch}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr);height:auto!important}.mapwrap{height:68vh;min-height:380px}.sheet{overflow:visible}}
+@media(max-width:600px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.hide-s{display:none}}
+</style></head><body>
+
+<header class="top">
+  <h1>Breckenridge, run by run: on the same 2016 lidar, the steepest pitches are a median 2.5° steeper than OpenSkiMap shows.</h1>
+  <p class="lede">Every downhill run on OpenSkiMap's Breckenridge map, drawn on USGS 1 m lidar relief. Click a run to compare OpenSkiMap's slope colours with the updated view: the same elevation data graded with a 10 m window that slides 1 m at a time. OpenSkiMap's stored elevations match the lidar to within 2.8 m on every run (1.0 m median). The difference comes from grading, not data.</p>
+  <div class="ctl">
+    <div class="search"><input id="q" type="search" placeholder="Find a run" aria-label="Find a run" autocomplete="off"><div class="sugg" id="sugg" role="listbox"></div></div>
+    <div class="seg" role="group" aria-label="Colour runs by" id="cmode"><button data-c="rating" aria-pressed="true">OpenSkiMap rating</button><button data-c="osm" aria-pressed="false">OpenSkiMap slope</button><button data-c="upd" aria-pressed="false">Lidar slope</button></div>
+    <div class="legend" id="lg"></div>
+  </div>
+</header>
+
+<div class="main">
+  <div class="mapwrap" id="mw">
+    <svg id="svg" role="img" aria-label="Trail map of Breckenridge on lidar relief"></svg>
+    <div class="zoom"><button id="zi" aria-label="Zoom in">+</button><button id="zo" aria-label="Zoom out">−</button><button id="zr" aria-label="Show whole resort" style="font-size:14px">⤢</button></div>
+    <div class="hint">Scroll or pinch to zoom · drag to pan · click a run</div>
+    <div class="mtip" id="mtip"></div>
+  </div>
+  <aside class="sheet light" id="sheet">
+    <div class="empty" id="empty"><h2>Pick a run</h2><p>Click any run on the map, search for one above, or choose from the table below the map. The run sheet compares OpenSkiMap's colours with the lidar, side by side.</p><p class="note">Lines are runs; dark lines are lifts. Shaded areas are bowls and glades that OpenSkiMap maps as areas, not lines.</p></div>
+    <div id="det" hidden>
+      <h2 id="dName"></h2>
+      <p class="note" id="dMeta" style="margin-top:6px"></p>
+      <div class="figs" id="dFigs"></div>
+      <div id="lineView">
+        <div class="seg" role="group" aria-label="Updated slope measure" style="margin-bottom:10px"><button data-m="l10" aria-pressed="true">Sliding 10 m</button><button data-m="fc" aria-pressed="false">Fall line at the line</button><button data-m="fall" aria-pressed="false">Steepest within 12 m</button></div>
+        <div class="sbs">
+          <div class="pan"><h3>OpenSkiMap</h3><p class="sub">Its stored profile, 25 m steps, merged in pairs</p><div class="fig" id="pO"><svg></svg><div class="tip"></div></div><div class="mix" id="mO"></div><p class="stat" id="tO"></p></div>
+          <div class="pan"><h3>Updated</h3><p class="sub" id="subL"></p><div class="fig" id="pL"><svg></svg><div class="tip"></div></div><div class="mix" id="mL"></div><p class="stat" id="tL"></p></div>
+        </div>
+        <p id="dNote" style="margin-top:12px;font-size:15px"></p>
+        <h3 style="font-size:20px;margin-top:18px">Grade down the run</h3>
+        <div class="key"><span><i style="border-color:var(--lid)"></i>Updated (lidar)</span><span><i style="border-color:var(--til);border-top-style:dashed"></i>OpenSkiMap, 25 m steps</span></div>
+        <div class="fig" id="c1" style="min-height:200px"><svg></svg><div class="tip"></div></div>
+      </div>
+      <div id="areaView" hidden>
+        <p>OpenSkiMap maps this run as an area, so it has no elevation profile or slope colours of its own. Below is the lidar slope across the whole area, in the fall-line direction, smoothed over about 5 m.</p>
+        <div class="mix" id="aMix" style="height:16px"></div><p class="stat" id="aStat"></p>
+      </div>
+      <p class="note" style="margin-top:16px">Scale: Grey under 5% · Green 5–25% · Blue 25–40% · Black 40–75% · Red 75% and over (our rule; OpenSkiMap keeps Black to 100% and uses Orange above). Grade is drop ÷ distance; 25% ≈ 14°, 40% ≈ 22°, 75% ≈ 37°.</p>
+    </div>
+  </aside>
+</div>
+
+<section class="band"><div class="wrap">
+  <h2>All runs</h2>
+  <p>Steepest values are the largest grade anywhere on the run: OpenSkiMap's 25 m steps against the sliding 10 m window on the lidar. Click a heading to sort and a row to open the run.</p>
+  <input class="filter" id="f" type="search" placeholder="Filter by name or rating" aria-label="Filter runs">
+  <div class="scroll"><table id="tbl"><thead><tr><th><button data-s="name">Run</button></th><th><button data-s="rating">Rating</button></th><th class="n"><button data-s="len">Length</button></th><th class="n hide-s"><button data-s="vert">Vertical</button></th><th class="n"><button data-s="osm">OpenSkiMap steepest</button></th><th class="n"><button data-s="upd">Lidar steepest</button></th><th class="n"><button data-s="diff">Difference</button></th></tr></thead><tbody></tbody></table></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>Notes</h2>
+  <ul class="notes">
+    <li>Runs and their elevation profiles come from OpenSkiMap's API, looked up by OSM way. Runs drawn here: <span id="nCount"></span>. OpenSkiMap links <span id="nLinked"></span> of them to Breckenridge; the rest are Breckenridge terrain (Imperial, the Peak 6–10 bowls and chutes) that OpenSkiMap leaves without a ski area. They are marked "not linked".</li>
+    <li>OpenSkiMap's colours are reproduced with its own method, ported from its source code: about 25 m steps, then neighbouring steps merged in pairs, keeping the harder grade.</li>
+    <li>Updated view: elevation read from the raw 1 m lidar along OpenSkiMap's run line; each metre graded by the drop across the 10 m centred on it. "Fall line at the line" blurs the lidar over about 5 m and takes the steepest direction. "Steepest within 12 m" is the steepest ground within 12 m either side, an upper bound rather than where people ski.</li>
+    <li>Red (75% and over) is this project's rule. The OpenSkiMap views keep OpenSkiMap's own scale, so they match openskimap.org.</li>
+    <li>Lidar: USGS 3DEP 1 m DEM, project CO_Central_Western_2016, flown in 2016 (the top of Wirepatch on 8 September). It is bare ground, so it shows neither the snow surface nor any regrading since 2016. Lifts come from OpenStreetMap via Overture Maps (November 2026).</li>
+  </ul>
+  <p class="note">Elevation: USGS, public domain. Runs and lifts © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, via api.openskimap.org and Overture Maps. The run data files behind this page (index.json, runs_*.json) are derived from OpenStreetMap and are available under the <a href="https://opendatacommons.org/licenses/odbl/">Open Database License</a>.</p>
+</div></section>
+
+<script>
+{
+const $=s=>document.querySelector(s),NS='http://www.w3.org/2000/svg';
+const CC={y:'hsl(0,0%,35%)',g:'hsl(125,100%,33%)',b:'hsl(208,100%,33%)',k:'hsl(0,0%,0%)',r:'hsl(359,94%,53%)',o:'hsl(34,100%,50%)'};
+const CN={y:'Grey',g:'Green',b:'Blue',k:'Black',r:'Red',o:'Orange'},ORD='ygbkro';
+const RC={novice:'g',easy:'g',intermediate:'b',advanced:'k',expert:'k',freeride:'o',extreme:'o'};
+const RN={novice:'novice',easy:'easy',intermediate:'intermediate',advanced:'advanced',expert:'expert',freeride:'freeride',extreme:'extreme'};
+const nf=v=>Math.round(v).toLocaleString('en-US'),deg=g=>Math.atan(g/100)*180/Math.PI,dg=v=>v.toFixed(1)+'°';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nm=r=>r.name||'Unnamed run';
+let IDX=null,META=null,RUNS=[],BYID={},cmode='rating',mode='l10',SEL=null,DET=null;const CH={};
+const LEG={rating:[['g','Green: easy'],['b','Blue: intermediate'],['k','Black: advanced, expert'],['o','Orange: extreme']],
+ osm:[['y','Grey <5%'],['g','Green 5–25%'],['b','Blue 25–40%'],['k','Black 40–100%'],['o','Orange 100%+']],
+ upd:[['y','Grey <5%'],['g','Green 5–25%'],['b','Blue 25–40%'],['k','Black 40–75%'],['r','Red 75%+']]};
+const setLeg=()=>{$('#lg').innerHTML=LEG[cmode].map(([k,l])=>'<span><i style="background:'+CC[k]+'"></i>'+l+'</span>').join('')+(cmode==='upd'?'<span>Lidar, sliding 10 m</span>':cmode==='osm'?'<span>OpenSkiMap, 25 m steps</span>':'')};
+// ---------------- map
+const svg=$('#svg'),mw=$('#mw');let vb=null,full=null;
+const setVB=()=>{svg.setAttribute('viewBox',vb.join(' '));const z=svg.clientWidth/vb[2];svg.style.setProperty('--z',z);labels(z)};
+function fitBox(x0,y0,x1,y1,padf){const W=svg.clientWidth||800,H=svg.clientHeight||600,bw=Math.max(x1-x0,40),bh=Math.max(y1-y0,40),p=padf??0.12;
+ let w=bw*(1+2*p),h=bh*(1+2*p);if(w/h>W/H)h=w*H/W;else w=h*W/H;vb=[(x0+x1)/2-w/2,(y0+y1)/2-h/2,w,h];setVB()}
+const clampVB=()=>{const mx=full[2]*1.4;if(vb[2]>mx){const s=mx/vb[2];vb=[vb[0]+vb[2]*(1-s)/2,vb[1]+vb[3]*(1-s)/2,vb[2]*s,vb[3]*s]}};
+function zoomAt(f,cx,cy){const r=svg.getBoundingClientRect(),px=vb[0]+(cx-r.left)/r.width*vb[2],py=vb[1]+(cy-r.top)/r.height*vb[3];
+ vb=[px-(px-vb[0])/f,py-(py-vb[1])/f,vb[2]/f,vb[3]/f];if(vb[2]<60){const s=60/vb[2];vb=[px-(px-vb[0])*s,py-(py-vb[1])*s,vb[2]*s,vb[3]*s]}clampVB();setVB()}
+mw.addEventListener('wheel',e=>{e.preventDefault();zoomAt(Math.exp(-e.deltaY*0.0015),e.clientX,e.clientY)},{passive:false});
+const ptrs=new Map();let moved=0,pinch=null;
+mw.addEventListener('pointerdown',e=>{if(e.target.closest('.zoom'))return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=0;mw.classList.add('drag');
+ if(ptrs.size===2){const [a,b]=[...ptrs.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y)}}});
+mw.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;const p=ptrs.get(e.pointerId),dx=e.clientX-p.x,dy=e.clientY-p.y;
+ if(ptrs.size===1){moved+=Math.abs(dx)+Math.abs(dy);if(moved>4&&!mw.hasPointerCapture(e.pointerId))mw.setPointerCapture(e.pointerId);const r=svg.getBoundingClientRect();vb[0]-=dx/r.width*vb[2];vb[1]-=dy/r.height*vb[3];setVB()}
+ ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(ptrs.size===2&&pinch){const [a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y);moved+=99;zoomAt(d/pinch.d,(a.x+b.x)/2,(a.y+b.y)/2);pinch.d=d}});
+const up=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(!ptrs.size)mw.classList.remove('drag')};
+mw.addEventListener('pointerup',up);mw.addEventListener('pointercancel',up);
+$('#zi').onclick=()=>{const r=svg.getBoundingClientRect();zoomAt(1.6,r.left+r.width/2,r.top+r.height/2)};
+$('#zo').onclick=()=>{const r=svg.getBoundingClientRect();zoomAt(1/1.6,r.left+r.width/2,r.top+r.height/2)};
+$('#zr').onclick=()=>fitBox(...fullBox,0.02);
+let fullBox=null;
+const el=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e};
+let gRuns,gSel,gHit,gLab,gLift,hov;
+function buildMap(){
+ svg.innerHTML='';
+ svg.appendChild(el('image',{href:'map.webp',x:0,y:0,width:META.W,height:META.H,preserveAspectRatio:'none'}));
+ const gA=el('g',{});svg.appendChild(gA);
+ gLift=el('g',{});svg.appendChild(gLift);gRuns=el('g',{});svg.appendChild(gRuns);gSel=el('g',{});svg.appendChild(gSel);gLab=el('g',{'class':'labs'});svg.appendChild(gLab);gHit=el('g',{});svg.appendChild(gHit);
+ hov=el('circle',{r:6,fill:'#1b64be',stroke:'#fff','stroke-width':2,'vector-effect':'non-scaling-stroke',style:'display:none'});svg.appendChild(hov);
+ for(const L of IDX.lifts){const pts=L.pts.map(p=>p.join(',')).join(' ');
+  gLift.appendChild(el('polyline',{points:pts,fill:'none',stroke:'#fff','stroke-width':4.5,'vector-effect':'non-scaling-stroke',opacity:.8}));
+  const pl=el('polyline',{points:pts,fill:'none',stroke:'#1d2a33','stroke-width':1.6,'vector-effect':'non-scaling-stroke','stroke-dasharray':'6 3'});gLift.appendChild(pl);
+  const hit=el('polyline',{points:pts,fill:'none',stroke:'transparent','stroke-width':12,'vector-effect':'non-scaling-stroke'});
+  hit.addEventListener('pointerenter',e=>showTip(e,'<b>'+esc(L.name||'Lift')+'</b><br>'+esc((L.cls||'').replace(/_/g,' '))));hit.addEventListener('pointerleave',hideTip);gHit.appendChild(hit)}
+ for(const r of RUNS){
+  if(r.kind==='area'){const pg=el('polygon',{points:r.ring.map(p=>p.join(',')).join(' '),fill:CC[RC[r.rating]||'y'],'fill-opacity':.16,stroke:CC[RC[r.rating]||'y'],'stroke-width':1.2,'stroke-dasharray':'4 3','vector-effect':'non-scaling-stroke'});gA.appendChild(pg);r._el=pg;
+   pg.addEventListener('pointerenter',e=>showTip(e,tipHTML(r)));pg.addEventListener('pointerleave',hideTip);pg.addEventListener('click',()=>{if(moved<6)go(r.id)});pg.style.cursor='pointer';continue}
+  const g=el('g',{});gRuns.appendChild(g);r._el=g;
+  const hit=el('polyline',{points:r.pts.map(p=>p.join(',')).join(' '),fill:'none',stroke:'transparent','stroke-width':14,'vector-effect':'non-scaling-stroke','stroke-linecap':'round'});hit.style.cursor='pointer';
+  hit.addEventListener('pointerenter',e=>{showTip(e,tipHTML(r));g.setAttribute('opacity',1);g.classList.add('hl')});hit.addEventListener('pointermove',moveTip);hit.addEventListener('pointerleave',()=>{hideTip();g.classList.remove('hl')});
+  hit.addEventListener('click',()=>{if(moved<6)go(r.id)});gHit.appendChild(hit)}
+ paintRuns();
+}
+function segPolys(pts,cls,w,extra){let s='';for(let i=0;i<cls.length;){let j=i;while(j+1<cls.length&&cls[j+1]===cls[i])j++;
+  s+='<polyline points="'+pts.slice(i,j+2).map(p=>p.join(',')).join(' ')+'" fill="none" stroke="'+CC[cls[i]]+'" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"'+(extra||'')+'/>';i=j+1}return s}
+function paintRuns(){for(const r of RUNS){if(r.kind!=='line')continue;const pts=r.pts,cs=cmode==='rating'?(RC[r.rating]||'y').repeat(pts.length-1):cmode==='osm'?(r.co||(RC[r.rating]||'y').repeat(pts.length-1)):r.cu;
+ const casing='<polyline points="'+pts.map(p=>p.join(',')).join(' ')+'" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" opacity=".9"/>';
+ r._el.innerHTML=casing+segPolys(pts,cs,2.8)}
+ paintSel()}
+function paintSel(){gSel.innerHTML='';if(!SEL||SEL.kind!=='line')return;
+ const cs=cmode==='rating'?(RC[SEL.rating]||'y').repeat(SEL.pts.length-1):cmode==='osm'?SEL.co:SEL.cu;
+ gSel.innerHTML='<polyline points="'+SEL.pts.map(p=>p.join(',')).join(' ')+'" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>'+segPolys(SEL.pts,cs,7)}
+function labels(z){if(!gLab)return;const fs=12/z;let h='';
+ if(z>0.55)for(const r of RUNS){if(r.kind!=='line')continue;if(z<1.1&&r.len<500)continue;if(z<2&&r.len<250)continue;const p=r.pts[Math.floor(r.pts.length/2)];
+  h+='<text x="'+p[0]+'" y="'+(p[1]-fs*0.6)+'" font-size="'+fs.toFixed(2)+'" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="'+(fs*0.28).toFixed(2)+'" fill="#16202a" font-weight="600" style="pointer-events:none">'+esc(nm(r))+'</text>'}
+ gLab.innerHTML=h}
+const mtip=$('#mtip');
+const tipHTML=r=>'<b>'+esc(nm(r))+'</b> · '+esc(RN[r.rating]||r.rating)+(r.kind==='line'?'<br>Steepest: OpenSkiMap '+(r.st.osm?dg(r.st.osm.maxdeg):'–')+' · lidar '+dg(r.st.l10.maxdeg):'<br>Area run · median slope '+dg(r.st.area.median));
+function showTip(e,h){mtip.innerHTML=h;mtip.style.display='block';moveTip(e)}
+function moveTip(e){const r=mw.getBoundingClientRect();mtip.style.left=Math.min(e.clientX-r.left+14,r.width-mtip.offsetWidth-6)+'px';mtip.style.top=(e.clientY-r.top+14)+'px'}
+function hideTip(){mtip.style.display='none'}
+// ---------------- run sheet
+const MODES={l10:'USGS 1 m lidar, each metre graded across the 10 m centred on it',fc:'USGS 1 m lidar, steepest direction at the line, every 5 m',fall:'USGS 1 m lidar, steepest ground within 12 m either side, every 5 m'};
+const updSeries=()=>{const d=DET,m=d[mode];if(mode==='l10'){const n=d.l10.y.length,xs=d.l10.y.map((_,i)=>Math.min(i,d.l10.L)*d.l10.scale);return{x:xs,y:d.l10.y,c:d.l10.c,g:d.l10.g}}return{x:d.d5,y:d.z5,c:m.c,g:m.g}};
+const Lx=()=>DET.osm?DET.osm.x[DET.osm.x.length-1]:DET.d5[DET.d5.length-1];
+const yAxis=()=>{const ys=(DET.osm?DET.osm.y:[]).concat(DET.d5.length?DET.z5:[]),top=Math.max(...ys),bot=Math.min(...ys),r=Math.max(top-bot,10),st=r>250?100:r>120?50:r>50?25:10,lo=Math.floor((bot-r*0.04)/st)*st,hi=Math.ceil((top+r*0.04)/st)*st,t=[];for(let v=lo;v<=hi;v+=st)t.push(v);return{lo,hi,t}};
+const xTicks=W=>{const L=Lx(),st=[25,50,100,200,250,500,1000].find(s=>L/s<=(W<380?2.5:4.5))||1000,t=[];for(let v=0;v<=L+0.1;v+=st)t.push(v);return t};
+const panels=[];
+function panel(el,get,mix,stat){const s=el.querySelector('svg'),tip=el.querySelector('.tip');let geo=null;
+ const draw=()=>{if(!SEL||SEL.kind!=='line')return;if(!DET){s.innerHTML='';mix.innerHTML='';stat.innerHTML='';geo=null;return}const R=get();if(!R){s.innerHTML='<text x="10" y="30" font-size="13" fill="#5b6672">OpenSkiMap has no elevation profile for this run.</text>';mix.innerHTML='';stat.innerHTML='';geo=null;return}
+  const x=R.x,y=R.y,c=R.c,W=s.clientWidth,H=s.clientHeight,ml=52,mr=8,mt=8,mb=24,ya=yAxis(),L=Lx();
+  const X=d=>ml+d/L*(W-ml-mr),Y=v=>mt+(1-(v-ya.lo)/(ya.hi-ya.lo))*(H-mt-mb),B=Y(ya.lo);
+  let g=ya.t.map(t=>'<line x1="'+ml+'" x2="'+(W-mr)+'" y1="'+Y(t)+'" y2="'+Y(t)+'" stroke="#eceff2"/><text x="'+(ml-5)+'" y="'+(Y(t)+4)+'" text-anchor="end" font-size="11" fill="#5b6672">'+nf(t)+' m</text>').join('');
+  g+=xTicks(W).map(t=>'<text x="'+X(t)+'" y="'+(H-6)+'" text-anchor="middle" font-size="11" fill="#5b6672">'+(t?nf(t)+' m':'0 m, top')+'</text>').join('');
+  for(let i=0;i<c.length;){let j=i;while(j+1<c.length&&c[j+1]===c[i])j++;const pts=[];for(let k=i;k<=j+1;k++)pts.push(X(x[k]).toFixed(1)+','+Y(y[k]).toFixed(1));
+   pts.push(X(x[j+1]).toFixed(1)+','+B,X(x[i]).toFixed(1)+','+B);g+='<polygon points="'+pts.join(' ')+'" fill="'+CC[c[i]]+'" fill-opacity=".7"/>';i=j+1}
+  g+='<polyline fill="none" stroke="rgba(0,0,0,.45)" stroke-width="1.3" points="'+x.map((d,k)=>X(d).toFixed(1)+','+Y(y[k]).toFixed(1)).join(' ')+'"/>';
+  g+='<line class="xh" y1="'+mt+'" y2="'+B+'" stroke="#16202a" style="display:none"/><circle class="pt" r="5" fill="#fff" stroke="#000" stroke-width="2" style="display:none"/><rect x="'+ml+'" y="0" width="'+(W-ml-mr)+'" height="'+H+'" fill="transparent"/>';
+  s.innerHTML=g;geo={X,Y,ml,W,mr,L};
+  const tot={};for(let i=0;i<c.length;i++)tot[c[i]]=(tot[c[i]]||0)+x[i+1]-x[i];const ord=[...ORD].filter(k=>tot[k]),T=x[x.length-1]||1;
+  mix.innerHTML=ord.map(k=>'<span style="width:'+(tot[k]/T*100)+'%;background:'+CC[k]+';opacity:.7"></span>').join('');
+  const gm=R.gm??Math.max(...R.g);stat.innerHTML=ord.map(k=>'<b><i style="background:'+CC[k]+';opacity:.7"></i>'+CN[k]+' '+nf(tot[k])+' m</b>').join(' · ')+'<br>Steepest: <b>'+dg(deg(gm))+' ('+Math.round(gm)+'%)</b>'};
+ const show=d=>{if(!geo)return;const R=get();if(!R)return;const x=R.x;let lo=0,hi=x.length-2;while(lo<hi){const m=(lo+hi+1)>>1;if(x[m]<=d)lo=m;else hi=m-1}const i=lo;
+  const f=Math.max(0,Math.min(1,(d-x[i])/((x[i+1]-x[i])||1))),e=R.y[i]+f*(R.y[i+1]-R.y[i]),px=geo.X(d);
+  const xh=s.querySelector('.xh'),pt=s.querySelector('.pt');xh.setAttribute('x1',px);xh.setAttribute('x2',px);xh.style.display='';pt.setAttribute('cx',px);pt.setAttribute('cy',geo.Y(e));pt.style.display='';
+  tip.innerHTML='<b>'+nf(d)+' m</b> down<br>Elevation '+nf(e)+' m<br>Grade '+Math.round(R.g[i])+'% ('+dg(deg(R.g[i]))+')<br>Shown as <b>'+CN[R.c[i]]+'</b>';tip.style.display='block';tip.style.left=Math.min(px+10,geo.W-tip.offsetWidth-2)+'px';tip.style.top='4px'};
+ const hide=()=>{tip.style.display='none';s.querySelectorAll('.xh,.pt').forEach(e=>e.style.display='none')};
+ s.onpointermove=e=>{if(!geo)return;const d=Math.max(0,Math.min(geo.L,(e.clientX-s.getBoundingClientRect().left-geo.ml)/(geo.W-geo.ml-geo.mr)*geo.L));panels.forEach(p=>p.show(d));hovAt(d)};
+ s.onpointerleave=()=>{panels.forEach(p=>p.hide());hovAt(null)};
+ new ResizeObserver(draw).observe(s);const p={draw,show,hide};panels.push(p);return p}
+new ResizeObserver(()=>document.documentElement.style.setProperty('--hh',document.querySelector('.top').offsetHeight+'px')).observe(document.querySelector('.top'));
+panel($('#pO'),()=>DET.osm?{x:DET.osm.x,y:DET.osm.y,c:DET.osm.c,g:DET.osm.g,gm:SEL.st.osm.max}:null,$('#mO'),$('#tO'));
+panel($('#pL'),()=>Object.assign(updSeries(),{gm:SEL.st[mode].max}),$('#mL'),$('#tL'));
+function hovAt(d){if(d==null||!DET){hov.style.display='none';return}const D5=DET.d5;let k=0;while(k<D5.length-1&&D5[k+1]<=d)k++;const p=DET.p5[k];hov.setAttribute('cx',p[0]);hov.setAttribute('cy',p[1]);hov.setAttribute('r',5*vb[2]/svg.clientWidth);hov.style.display=''}
+const c1=$('#c1 svg'),tip1=$('#c1 .tip');let g1=null;
+function drawG(){if(!SEL||SEL.kind!=='line')return;if(!DET){c1.innerHTML='';g1=null;return}const W=c1.clientWidth,H=c1.clientHeight,ml=36,mr=8,mt=8,mb=24,L=Lx(),U=updSeries();
+ const gall=U.g.concat(DET.osm?DET.osm.g:[]),yMax=Math.max(30,Math.ceil((deg(Math.max(...gall))+2)/10)*10);
+ const X=d=>ml+d/L*(W-ml-mr),Y=v=>mt+(1-v/yMax)*(H-mt-mb);const yt=[];for(let v=0;v<=yMax;v+=10)yt.push(v);
+ let g=yt.map(t=>'<line x1="'+ml+'" x2="'+(W-mr)+'" y1="'+Y(t)+'" y2="'+Y(t)+'" stroke="var(--grid)"/><text x="'+(ml-5)+'" y="'+(Y(t)+4)+'" text-anchor="end" font-size="11" fill="var(--mut)">'+t+'°</text>').join('');
+ [[14.04,'Blue from 14°'],[21.8,'Black from 22°'],[36.87,'Red from 37°']].forEach(([v,l])=>{if(v<yMax)g+='<line x1="'+ml+'" x2="'+(W-mr)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="var(--mut)" stroke-dasharray="2 3"/><text x="'+(ml+5)+'" y="'+(Y(v)-4)+'" font-size="11" fill="var(--mut)">'+l+'</text>'});
+ g+=xTicks(W).map(t=>'<text x="'+X(t)+'" y="'+(H-6)+'" text-anchor="middle" font-size="11" fill="var(--mut)">'+(t?nf(t)+' m':'0 m, top')+'</text>').join('');
+ const step=(xs,gs)=>{let sp='';gs.forEach((v,i)=>{const yy=Y(Math.min(yMax,deg(v))).toFixed(1);sp+=(i?' L':'M')+X(xs[i]).toFixed(1)+','+yy+' L'+X(xs[i+1]).toFixed(1)+','+yy});return sp};
+ if(DET.osm)g+='<path d="'+step(DET.osm.x,DET.osm.g)+'" fill="none" stroke="var(--til)" stroke-width="2" stroke-dasharray="5 4"/>';
+ g+='<path d="'+step(U.x,U.g)+'" fill="none" stroke="var(--lid)" stroke-width="1.6"/>';
+ g+='<line id="xh1" y1="'+mt+'" y2="'+(H-mb)+'" stroke="var(--mut)" style="display:none"/><rect x="'+ml+'" y="0" width="'+(W-ml-mr)+'" height="'+H+'" fill="transparent"/>';c1.innerHTML=g;g1={X,ml,W,mr,L}}
+c1.onpointermove=e=>{if(!g1)return;const d=Math.max(0,Math.min(g1.L,(e.clientX-c1.getBoundingClientRect().left-g1.ml)/(g1.W-g1.ml-g1.mr)*g1.L)),U=updSeries();
+ const at=(xs,d)=>{let i=0;while(i<xs.length-2&&xs[i+1]<=d)i++;return i};const x=g1.X(d),xh=$('#xh1');xh.setAttribute('x1',x);xh.setAttribute('x2',x);xh.style.display='';
+ tip1.innerHTML='<b>'+nf(d)+' m</b> down<br>Updated: '+dg(deg(U.g[at(U.x,d)]))+(DET.osm?'<br>OpenSkiMap: '+dg(deg(DET.osm.g[at(DET.osm.x,d)])):'');tip1.style.display='block';tip1.style.left=Math.min(x+10,g1.W-tip1.offsetWidth-2)+'px';tip1.style.top='4px';hovAt(d)};
+c1.onpointerleave=()=>{tip1.style.display='none';$('#xh1').style.display='none';hovAt(null)};
+new ResizeObserver(drawG).observe(c1);
+const CN2L={y:'grey',g:'green',b:'blue',k:'black',r:'red',o:'orange'};
+function noteFor(){const S=SEL.st,m=S[mode],o=S.osm;let t='';
+ if(mode==='l10')t='Each metre is graded by the drop across the 10 m centred on it, with no merging. The steepest pitch is '+dg(m.maxdeg)+(o?' against OpenSkiMap\'s '+dg(o.maxdeg):'')+', about '+nf(m.at)+' m down.'+(m.at>=SEL.len-12?' That is in the last 10 m of the run, which OpenSkiMap\'s final 25 m step averages out.':'');
+ else if(mode==='fc')t='Grade in the steepest direction at each point of the line. The steepest point is '+dg(m.maxdeg)+'. Where this matches the sliding 10 m view, the mapped line follows the fall line.';
+ else t='The steepest ground anywhere within 12 m either side of the line: '+dg(m.maxdeg)+', about '+nf(m.at)+' m down. An upper bound: it can pick up trail edges and cliffs beside the run.';
+ if(o){const dif=[];for(const k of ORD){const L=CN2L[k],d=(o.share[L]||0)-(m.share[L]||0);if(Math.abs(d)>=15)dif.push('about '+nf(Math.abs(d))+' m '+(d>0?'more ':'less ')+CN[k])}t+=dif.length?' Compared with this view, OpenSkiMap shows '+dif.join(', ')+'.':' The colour lengths match to within 15 m.'}
+ if(m.max>=75)t+=' Red marks grades of 75% and over (37°+), which OpenSkiMap would show as Black or Orange.';
+ return t}
+function renderSheet(){if(!SEL)return;const r=SEL,S=r.st;$('#empty').hidden=true;$('#det').hidden=false;
+ $('#dName').innerHTML=esc(nm(r))+(r.linked?'':'<span class="flag">not linked to Breckenridge in OpenSkiMap</span>');
+ if(r.kind==='line'){$('#dMeta').textContent='OpenSkiMap rating: '+(RN[r.rating]||r.rating)+'. '+nf(r.len)+' m, '+nf(r.top)+' → '+nf(r.bot)+' m. OSM '+r.way.join(', ')+'.';
+  $('#dFigs').innerHTML=[[S.osm?Math.round(S.osm.maxdeg)+'°':'–','OpenSkiMap steepest 25 m step'+(S.osm?' ('+Math.round(S.osm.max)+'%)':'')],[Math.round(S.l10.maxdeg)+'°','Steepest 10 m on the lidar ('+Math.round(S.l10.max)+'%)'],[Math.round(S.fall.maxdeg)+'°','Steepest within 12 m of the line'],[S.hdiff!=null?S.hdiff.toFixed(1)+' m':'–','Largest gap between OpenSkiMap\'s elevations and the lidar']].map(f=>'<div class="fig1"><b>'+f[0]+'</b><span>'+f[1]+'</span></div>').join('');
+  $('#lineView').hidden=false;$('#areaView').hidden=true;$('#subL').textContent=MODES[mode];$('#dNote').textContent=DET?noteFor():'Loading…';
+  document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));panels.forEach(p=>p.draw());drawG()}
+ else{const A=S.area;$('#dMeta').textContent='OpenSkiMap rating: '+(RN[r.rating]||r.rating)+'. Area run, '+(r.area/1e4).toFixed(1)+' ha, '+nf(r.top)+' → '+nf(r.bot)+' m. OSM '+r.way.join(', ')+'.';
+  $('#dFigs').innerHTML=[[Math.round(A.median)+'°','Median slope across the area'],[Math.round(A.p95)+'°','95th-percentile slope'],[Math.round(A.maxdeg)+'°','Steepest 1% of the area'],[(A.share.red||0)+'%','Share of the area at 75%+ (Red)']].map(f=>'<div class="fig1"><b>'+f[0]+'</b><span>'+f[1]+'</span></div>').join('');
+  $('#lineView').hidden=true;$('#areaView').hidden=false;const ord=[...ORD].filter(k=>A.share[CN2L[k]]);
+  $('#aMix').innerHTML=ord.map(k=>'<span style="width:'+A.share[CN2L[k]]+'%;background:'+CC[k]+';opacity:.75"></span>').join('');
+  $('#aStat').innerHTML=ord.map(k=>'<b><i style="background:'+CC[k]+';opacity:.75"></i>'+CN[k]+' '+A.share[CN2L[k]]+'%</b>').join(' · ')+' of the area'}}
+async function go(id,noHash){const r=BYID[id];if(!r)return;SEL=r;DET=null;if(!noHash)history.replaceState(null,'','#r-'+id.slice(0,10));
+ const xs=(r.kind==='line'?r.pts:r.ring).map(p=>p[0]),ys=(r.kind==='line'?r.pts:r.ring).map(p=>p[1]);fitBox(Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys),0.35);
+ paintSel();renderSheet();
+ if(r.kind==='line'){const ch=r.chunk;if(!CH[ch])CH[ch]=fetch('runs_'+ch+'.json').then(x=>x.json());const all=await CH[ch];if(SEL!==r)return;DET=all[r.id];renderSheet()}
+ if(innerWidth<=900)$('#sheet').scrollIntoView({behavior:'smooth',block:'start'})}
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;renderSheet()});
+document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{cmode=b.dataset.c;document.querySelectorAll('[data-c]').forEach(x=>x.setAttribute('aria-pressed',x===b));setLeg();paintRuns()});
+// ---------------- search + table
+const q=$('#q'),sugg=$('#sugg');let sIdx=-1;
+const match=s=>{s=s.trim().toLowerCase();return s?RUNS.filter(r=>nm(r).toLowerCase().includes(s)).slice(0,12):[]};
+function showSugg(){const m=match(q.value);sIdx=-1;sugg.style.display=m.length?'block':'none';sugg.innerHTML=m.map((r,i)=>'<button data-id="'+r.id+'" role="option"><span>'+esc(nm(r))+'</span><span style="color:#5b6672">'+esc(RN[r.rating]||'')+'</span></button>').join('')}
+q.addEventListener('input',showSugg);q.addEventListener('focus',showSugg);
+q.addEventListener('keydown',e=>{const b=[...sugg.querySelectorAll('button')];if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();sIdx=(sIdx+(e.key==='ArrowDown'?1:-1)+b.length)%b.length;b.forEach((x,i)=>x.classList.toggle('on',i===sIdx))}
+ else if(e.key==='Enter'&&b.length){go(b[Math.max(sIdx,0)].dataset.id);sugg.style.display='none';q.blur()}else if(e.key==='Escape')sugg.style.display='none'});
+sugg.addEventListener('click',e=>{const b=e.target.closest('button');if(b){go(b.dataset.id);sugg.style.display='none'}});
+document.addEventListener('click',e=>{if(!e.target.closest('.search'))sugg.style.display='none'});
+let sortK='name',sortD=1;
+const keyOf=(r,k)=>k==='name'?nm(r).toLowerCase():k==='rating'?['novice','easy','intermediate','advanced','expert','freeride','extreme'].indexOf(r.rating):k==='len'?(r.len||0):k==='vert'?r.top-r.bot:k==='osm'?(r.st.osm?r.st.osm.maxdeg:-1):k==='upd'?(r.st.l10?r.st.l10.maxdeg:-1):(r.st.osm&&r.st.l10?r.st.l10.maxdeg-r.st.osm.maxdeg:-99);
+function table(){const f=$('#f').value.trim().toLowerCase();const rows=RUNS.filter(r=>!f||nm(r).toLowerCase().includes(f)||(r.rating||'').includes(f)).sort((a,b)=>{const x=keyOf(a,sortK),y=keyOf(b,sortK);return(x<y?-1:x>y?1:0)*sortD});
+ $('#tbl tbody').innerHTML=rows.map(r=>{const o=r.st.osm,u=r.st.l10;return '<tr data-id="'+r.id+'"><td><span class="dot" style="background:'+CC[RC[r.rating]||'y']+'"></span>'+esc(nm(r))+(r.kind==='area'?' <span class="note">(area)</span>':'')+'</td><td>'+esc(RN[r.rating]||r.rating)+'</td><td class="n">'+(r.kind==='line'?nf(r.len)+' m':(r.area/1e4).toFixed(1)+' ha')+'</td><td class="n hide-s">'+nf(r.top-r.bot)+' m</td><td class="n">'+(o?dg(o.maxdeg):'–')+'</td><td class="n">'+(u?dg(u.maxdeg):'median '+dg(r.st.area.median))+'</td><td class="n">'+(o&&u?(u.maxdeg-o.maxdeg>=0?'+':'−')+Math.abs(u.maxdeg-o.maxdeg).toFixed(1)+'°':'–')+'</td></tr>'}).join('')}
+$('#f').addEventListener('input',table);
+document.querySelectorAll('th button').forEach(b=>b.onclick=()=>{const k=b.dataset.s;sortD=k===sortK?-sortD:(k==='name'||k==='rating'?1:-1);sortK=k;table()});
+$('#tbl').addEventListener('click',e=>{const tr=e.target.closest('tr[data-id]');if(tr){go(tr.dataset.id);$('#mw').scrollIntoView({behavior:'smooth',block:'start'})}});
+const fromHash=()=>{const h=location.hash.slice(1);if(h.startsWith('r-')){const r=RUNS.find(x=>x.id.startsWith(h.slice(2)));if(r)go(r.id,true)}};
+addEventListener('hashchange',fromHash);
+fetch('index.json').then(x=>x.json()).then(D=>{IDX=D;META=D.meta;RUNS=D.runs;RUNS.forEach(r=>BYID[r.id]=r);
+ $('#nCount').textContent=RUNS.length+' ('+RUNS.filter(r=>r.kind==='line').length+' lines, '+RUNS.filter(r=>r.kind==='area').length+' areas)';$('#nLinked').textContent=RUNS.filter(r=>r.linked).length;
+ const xs=[],ys=[];RUNS.forEach(r=>(r.kind==='line'?r.pts:r.ring).forEach(p=>{xs.push(p[0]);ys.push(p[1])}));
+ fullBox=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];full=[0,0,META.W,META.H];
+ setLeg();buildMap();fitBox(...fullBox,0.02);table();fromHash();
+ new ResizeObserver(()=>{if(vb){const W=svg.clientWidth,H=svg.clientHeight,cx=vb[0]+vb[2]/2,cy=vb[1]+vb[3]/2;let w=vb[2],h=w*H/W;vb=[cx-w/2,cy-h/2,w,h];setVB()}}).observe(svg)
+}).catch(()=>{$('#empty').innerHTML='<h2>The map data could not be loaded.</h2>'});
+}
+</script>
+</body>
+</html>
